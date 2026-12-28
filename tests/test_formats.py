@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import os
 from contextlib import nullcontext as does_not_raise
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pytest
+import yaml
 
 from instamatic import formats
+from instamatic.microscope.components.deflectors import DeflectorTuple
+from instamatic.microscope.utils import StagePositionTuple
+from tests.utils import InstanceAutoTracker
 
 
 @pytest.fixture()
@@ -91,3 +97,36 @@ def test_read(format, write_func, with_header, raises, data, header, temp_data_f
         # Check if the header we want is in the header we read
         if not all(str(v) == str(h.get(k)) for k, v in header.items()):
             raise ValueError('Header mismatch')
+
+
+@dataclass
+class TiffHeaderTestCase(InstanceAutoTracker):
+    text: str
+    expected: Any
+
+
+deflector = DeflectorTuple(1, 2)
+stage = StagePositionTuple(1, 2, 3, 4, 5)
+old_path = '!!python/object/new:instamatic.TEMController'
+
+# Test tuples as written by: 2.0.5+ (1-2), up to 2.0.5 (3-5), and by 1.1.0 (6)
+TiffHeaderTestCase(yaml.dump(deflector), deflector)
+TiffHeaderTestCase(yaml.dump(stage), stage)
+TiffHeaderTestCase(f'{old_path}.deflectors.DeflectorTuple [1, 2]', deflector)
+TiffHeaderTestCase(f'{old_path}.stage.StagePositionTuple [1, 2, 3, 4, 5]', stage)
+TiffHeaderTestCase(f'{old_path}.TEMController.DeflectorTuple [1, 2]', deflector)
+TiffHeaderTestCase('!!python/tuple [1, 2]', (1, 2))
+
+# Test whether unknown tags are not imported or called, see vulnerability #175
+TiffHeaderTestCase('!!python/object/apply:os.getcwd []', ())
+TiffHeaderTestCase('!!python/object/new:os.getcwd []', ())
+TiffHeaderTestCase("!!python/name:os.getcwd ''", '')
+
+
+@pytest.mark.filterwarnings('ignore:Unknown tag')
+@pytest.mark.parametrize('test_case', TiffHeaderTestCase.INSTANCES)
+def test_read_tiff_header(test_case, data, tmp_path):
+    formats.write_tiff(tmp_path / 'out.tiff', data, header=test_case.text)
+    _, header = formats.read_tiff(tmp_path / 'out.tiff')
+    assert header == test_case.expected
+    assert type(header) is type(test_case.expected)
