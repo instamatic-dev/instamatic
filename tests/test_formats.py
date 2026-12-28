@@ -109,7 +109,7 @@ deflector = DeflectorTuple(1, 2)
 stage = StagePositionTuple(1, 2, 3, 4, 5)
 old_path = '!!python/object/new:instamatic.TEMController'
 
-# Test tuples as written by: 2.0.5+ (1-2), up to 2.0.5 (3-5), and by 1.1.0 (6)
+# Tuples as written: since 2.1.0 (1-2), up to 2.0.5 (3-4), by 1.1.0 (5), plain (6)
 TiffHeaderTestCase(yaml.dump(deflector), deflector)
 TiffHeaderTestCase(yaml.dump(stage), stage)
 TiffHeaderTestCase(f'{old_path}.deflectors.DeflectorTuple [1, 2]', deflector)
@@ -117,7 +117,7 @@ TiffHeaderTestCase(f'{old_path}.stage.StagePositionTuple [1, 2, 3, 4, 5]', stage
 TiffHeaderTestCase(f'{old_path}.TEMController.DeflectorTuple [1, 2]', deflector)
 TiffHeaderTestCase('!!python/tuple [1, 2]', (1, 2))
 
-# Test whether unknown tags are not imported or called, see vulnerability #175
+# Test whether unknown tags are not imported or called (7-9), see #175, #176
 TiffHeaderTestCase('!!python/object/apply:os.getcwd []', ())
 TiffHeaderTestCase('!!python/object/new:os.getcwd []', ())
 TiffHeaderTestCase("!!python/name:os.getcwd ''", '')

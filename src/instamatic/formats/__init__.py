@@ -43,7 +43,7 @@ class _TiffHeaderLoader(yaml.SafeLoader):
                     if tag.endswith(f'.{cls.__name__}') and len(value) == len(cls._fields):
                         return cls(*value)
 
-        warnings.warn(f'Unknown tag `!!python/{tag}` in TIFF header, reading as plain data')
+        warnings.warn(f'Unknown tag {tag!r} in TIFF header, reading as plain data')
         return value
 
 
