@@ -16,6 +16,42 @@ from .mrc import write_image as write_mrc
 from .xdscbf import write as write_cbf
 
 
+class _TiffHeaderLoader(yaml.SafeLoader):
+    """Safe yaml loader that also understands Instamatic headers (see #175).
+
+    Instamatic writes some header values as named tuples with import
+    paths in yaml tags. This loader recognizes them by class name only
+    for compatibility with pre-2.0.6 tiffs (classes resided elsewhere).
+    Other tags are read as plain data. Nothing is imported or called.
+    """
+
+    def construct_python_tag(self, tag: str, node: yaml.Node):
+        """Convert `!!python/{tag}` node to a named tuple or plain data."""
+        if isinstance(node, yaml.ScalarNode):
+            value = self.construct_scalar(node)
+        elif isinstance(node, yaml.MappingNode):
+            value = self.construct_mapping(node, deep=True)
+        else:
+            value = tuple(self.construct_sequence(node, deep=True))
+            if tag == 'tuple':
+                return value
+            if tag.startswith('object/new:instamatic.'):
+                from instamatic.microscope.components.deflectors import DeflectorTuple
+                from instamatic.microscope.utils import StagePositionTuple
+
+                for cls in (DeflectorTuple, StagePositionTuple):
+                    if tag.endswith(f'.{cls.__name__}') and len(value) == len(cls._fields):
+                        return cls(*value)
+
+        warnings.warn(f'Unknown tag {tag!r} in TIFF header, reading as plain data')
+        return value
+
+
+_TiffHeaderLoader.add_multi_constructor(
+    'tag:yaml.org,2002:python/', _TiffHeaderLoader.construct_python_tag
+)
+
+
 def read_image(fname: str) -> (np.array, dict):
     """Guess filetype by extension."""
     ext = Path(fname).suffix.lower()
@@ -73,7 +109,7 @@ def read_tiff(fname: str) -> (np.array, dict):
     img = page.asarray()
 
     if page.software == 'instamatic':
-        header = yaml.load(page.tags['ImageDescription'].value, Loader=yaml.Loader)
+        header = yaml.load(page.tags['ImageDescription'].value, Loader=_TiffHeaderLoader)
     elif tiff.is_tvips:
         header = tiff.tvips_metadata
     else:
